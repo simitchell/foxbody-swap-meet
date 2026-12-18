@@ -95,7 +95,10 @@ venv/bin/python manage.py seed_dev_data --unstamped         # leave them unrepor
   means "Not set": older listings stay visible, and the serializer requires both
   to save, on create and on any edit (it checks the value the listing would end
   up with, so a PATCH of only the price on a Not-set listing gets a 400). The
-  response also has read-only `category_label` and `fits_label`.
+  response also has read-only `category_label` and `fits_label`. Title (100
+  chars), description (250) and price (whole dollars, $1 to $1,000,000) are
+  required the same way, in the serializer only: the model stays `null=True`
+  until prod is checked for null rows.
 - Listing dates, on purpose two fields: `created_at` is when it was first posted
   and never changes (null for listings from before Nov 2026, never an invented
   date). `bumped_at` is what "Newest" sorts by; a future paid bump will set it to
@@ -114,7 +117,9 @@ venv/bin/python manage.py seed_dev_data --unstamped         # leave them unrepor
   `RegisterView` logs the new user in: its 201 response adds the same `access`,
   `refresh`, `userId`, and `username` as `/token/`, built with
   `CustomTokenObtainPairSerializer.get_token` (only after validation, Turnstile,
-  and save succeed).
+  and save succeed). `LogoutView` takes only the refresh token (`AllowAny` with
+  `authentication_classes = []`, since SimpleJWT 401s an expired Bearer header
+  even on `AllowAny`), so logout still blacklists it after the access token dies.
 - `GET /listing/` is paginated and filtered, by `ListingPagination` and
   `ListingFilter` (`filters.py`, using django-filter), on that view only. The
   response is `{ count, next, previous, results }`; a page past the end is a 404,
@@ -186,7 +191,9 @@ venv/bin/python manage.py seed_dev_data --unstamped         # leave them unrepor
   `localStorage` for a token to decide if someone is signed in. On mount it
   decodes the tokens (`utils/jwt.js`, decode only, not verify): if the refresh token is
   missing or expired, the visitor is signed out quietly. If only the access token
-  expired, it refreshes in the background.
+  expired, it refreshes in the background. Pages that need an account sit under
+  the `RequireAuth` layout route in `main.jsx`, which sends signed-out visitors
+  to `/login?next=…` (no "session expired" toast); add new ones there.
 - **Authenticated requests go through `utils/apiFetch.js`**: `apiFetch(path,
   options)` adds `API_BASE_URL` and the Bearer header, sets JSON Content-Type
   for string bodies (never for FormData), and returns the `Response`. On a 401
@@ -237,7 +244,6 @@ venv/bin/python manage.py seed_dev_data --unstamped         # leave them unrepor
 ## Conventions & gotchas
 - Migrations 0014–0024 are a long rename war on the Cart user field; don't try to
   "clean them up." Just add new migrations going forward.
-- `settings.py` has a duplicated `RENDER_EXTERNAL_HOSTNAME` block (harmless).
 - When adding a hostname, update `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and
   `CORS_ALLOWED_ORIGINS` together.
 - Email: `settings.py` uses django-anymail's Resend backend only when

@@ -174,10 +174,10 @@
 - [x] Access token lifetime 2 days -> 30 minutes (refresh stays 10 days)
 - [ ] Consider httpOnly-cookie JWT storage instead of localStorage (XSS
       hardening) — larger backend/CORS change, separate PR
-- [ ] Logout with an expired access token can't blacklist the refresh token
+- [x] (fix/required-fields-and-route-guards) Logout with an expired access token can't blacklist the refresh token
       (/logout/ requires auth); refresh first, or let /logout/ accept just
       the refresh token
-- [ ] Route guards: signed-out visitors on /profile, /cart, /createlisting
+- [x] (fix/required-fields-and-route-guards) Route guards: signed-out visitors on /profile, /cart, /createlisting
       see empty states instead of being sent to /login?next=…
 - [ ] A network error during refresh logs the user out; consider keeping
       the session and showing a "Couldn't reach the server" Toast instead
@@ -248,7 +248,7 @@
       comments to match (overrides become a backstop, not the only guard)
 - [ ] Remove the unused PROFILE_NOTIFICATION_EMAIL variable from Railway
       (leftover from feature/profile-email-notifications; no code reads it)
-- [ ] RENDER_EXTERNAL_HOSTNAME block in settings.py (duplicated, from the old
+- [x] (fix/required-fields-and-route-guards) RENDER_EXTERNAL_HOSTNAME block in settings.py (duplicated, from the old
       Render hosting) can be deleted
 
 ## Weekly signup digest (feature/weekly-signup-digest)
@@ -355,7 +355,7 @@
       sort order" item above is half done, and the sort comes in PR 2
 - [ ] Age text wraps to 2-3 lines on phone Your Listings cards ("Listed Oct 2, 2025
       · 400 days ago"); consider shorter wording there
-- [ ] The listing forms don't require title, price, or description, and those
+- [x] (fix/required-fields-and-route-guards) The listing forms don't require title, price, or description, and those
       model fields are null=True, so the API may accept them empty; worth checking
 - [ ] Add PropTypes or turn off react/prop-types: new listing components add to the
       lint errors that chore/lint-cleanup is working through
@@ -431,3 +431,22 @@
       redirects to / right away, but would be huge on a phone if it ever stays
 - [ ] routes/howitworks.jsx has an unused Text import (and aboutus.jsx a
       commented-out one); tidy up with the lint cleanup
+
+## Required fields, route guards, logout fix (fix/required-fields-and-route-guards)
+
+- [x] API requires title (up to 100 chars), description (up to 250) and a
+      whole-dollar price from $1 to $1,000,000, on create and on the value a
+      PATCH would leave; readable 400s like Category/Fits
+- [x] Create and edit forms mark title, price and description required, with
+      matching min/max/step/maxLength (browser convenience; the API enforces)
+- [x] RequireAuth layout route: signed-out visitors on /profile, /cart and
+      /createlisting go to /login?next=… and come back after logging in
+- [x] /logout/ takes the refresh token alone, so an expired access token no
+      longer leaves the refresh token usable
+- [x] Removed the duplicated RENDER_EXTERNAL_HOSTNAME blocks from settings.py
+- [ ] Make Listing title/price/description non-null (after checking prod for
+      nulls with the SELECT from this PR), in its own PR with a migration
+- [ ] A title of only spaces gets past the browser (required counts spaces);
+      the API catches it, so only add a pattern if it ever matters
+- [ ] An older listing with no saved description can't be edited until the
+      seller adds one; fine, but watch for confused sellers
