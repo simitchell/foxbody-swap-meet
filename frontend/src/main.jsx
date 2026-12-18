@@ -17,6 +17,7 @@ import Login from "./routes/login";
 import LogoutPage from "./components/LogOut";
 import Profile from "./routes/profile";
 import Register from "./routes/register";
+import RequireAuth from "./components/RequireAuth";
 import Root from "./routes/root";
 import SearchRedirect from "./routes/searchredirect";
 import Footer from "./components/Footer/Footer";
@@ -40,14 +41,6 @@ const router = createBrowserRouter([
         element: <Browse />,
       },
       {
-        path: "cart/",
-        element: <Cart />,
-      },
-      {
-        path: "createlisting/",
-        element: <Listing />,
-      },
-      {
         path: "howitworks/",
         element: <HowItWorks />,
       },
@@ -64,10 +57,6 @@ const router = createBrowserRouter([
         element: <LogoutPage />,
       },
       {
-        path: "profile/",
-        element: <Profile />,
-      },
-      {
         path: "register/",
         element: <Register />,
       },
@@ -78,6 +67,17 @@ const router = createBrowserRouter([
       {
         path: "search/:search",
         element: <SearchRedirect />,
+      },
+      // Signed-in pages. RequireAuth is a layout route with no path: it sends
+      // signed-out visitors to /login, otherwise renders the matched page. Put
+      // any new page that needs an account in this list.
+      {
+        element: <RequireAuth />,
+        children: [
+          { path: "cart/", element: <Cart /> },
+          { path: "createlisting/", element: <Listing /> },
+          { path: "profile/", element: <Profile /> },
+        ],
       },
     ],
   },
