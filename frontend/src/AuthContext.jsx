@@ -44,7 +44,6 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     const refresh = localStorage.getItem("refresh_token");
-    const access = localStorage.getItem("access_token");
     // Sign out locally first: the UI updates immediately and a second call
     // (React StrictMode runs effects twice in dev) finds nothing to do.
     clearAuth();
@@ -52,12 +51,11 @@ export function AuthProvider({ children }) {
     if (!refresh) return;
     try {
       // Blacklist the refresh token so it can't be used again, even if copied.
+      // The refresh token is all /logout/ needs. No access token, which may
+      // have expired by now (it only lasts 30 minutes).
       await fetch(`${API_BASE_URL}/logout/`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${access}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: refresh }),
       });
     } catch (error) {

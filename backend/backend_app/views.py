@@ -15,6 +15,7 @@ from rest_framework_simplejwt.tokens import (
     OutstandingToken,
     BlacklistedToken,
 )
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView
 from django.shortcuts import redirect
 from django.utils import timezone
@@ -253,13 +254,24 @@ class ProfileViewSet(viewsets.ModelViewSet):
 
 
 class LogoutView(APIView):
-    permission_classes = [IsAuthenticated]
+    # The refresh token in the body is the credential here, so no access token
+    # is needed. It expires after 30 minutes, and requiring it meant a tab left
+    # open that long couldn't log out: the request was a 401 and the refresh
+    # token stayed usable. Letting anyone blacklist a refresh token they hold
+    # is harmless, since holding it already lets them use it.
+    #
+    # authentication_classes = [] too, not just AllowAny: DRF authenticates
+    # before checking permissions, and SimpleJWT turns an expired Bearer header
+    # into a 401 even on an AllowAny view.
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
 
     def post(self, request):
         try:
-            refresh_token = request.data["refresh_token"]
-            token = RefreshToken(refresh_token)
+            # RefreshToken() checks the signature, expiry, type and blacklist,
+            # so a bad, expired, already-used or access token raises TokenError.
+            token = RefreshToken(request.data["refresh_token"])
             token.blacklist()
-            return Response(status=status.HTTP_205_RESET_CONTENT)
-        except Exception as e:
+        except (KeyError, TypeError, TokenError):
             return Response(status=status.HTTP_400_BAD_REQUEST)
+        return Response(status=status.HTTP_205_RESET_CONTENT)

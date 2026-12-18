@@ -89,6 +89,9 @@ export default function EditListing({ listing, onSaved, onCancel }) {
     }
   };
 
+  // Same browser checks as the create form, mirroring ListingSerializer. A
+  // maxLength only limits typing, so an older title already over 100 can
+  // still be saved unchanged, which is what the API allows too.
   return (
     <>
       <EditForm
@@ -105,7 +108,13 @@ export default function EditListing({ listing, onSaved, onCancel }) {
         )}
         <label className="field">
           Listing title
-          <input type="text" name="title" defaultValue={listing.title ?? ""} />
+          <input
+            type="text"
+            name="title"
+            maxLength="100"
+            required
+            defaultValue={listing.title ?? ""}
+          />
         </label>
         <div className="row2">
           <BrandField
@@ -133,6 +142,10 @@ export default function EditListing({ listing, onSaved, onCancel }) {
             <input
               type="number"
               name="price"
+              min="1"
+              max="1000000"
+              step="1"
+              required
               defaultValue={listing.price ?? ""}
             />
           </label>
@@ -151,6 +164,7 @@ export default function EditListing({ listing, onSaved, onCancel }) {
           <textarea
             name="description"
             maxLength="250"
+            required
             defaultValue={listing.description ?? ""}
           />
         </label>

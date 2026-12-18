@@ -66,11 +66,53 @@ class ListingSerializer(serializers.ModelSerializer):
     )
     fits_label = serializers.CharField(source="get_fits_display", read_only=True)
 
+    # The model allows null for these (old rows may hold nulls), so declare them
+    # here to add the limits. "Missing or blank" is checked in validate(), not
+    # with required=True, so a PATCH is judged on the value the listing would
+    # end up with, the same way as Category and Fits. Length and range checks
+    # only see incoming values, so an older listing with a long title can still
+    # have its price edited. CharField strips whitespace, so "   " is blank.
+    title = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        error_messages={"max_length": "Keep the title under 100 characters."},
+    )
+    # 250 matches the forms' maxLength.
+    description = serializers.CharField(
+        max_length=250,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        error_messages={
+            "max_length": "Keep the description under 250 characters."
+        },
+    )
+    # Whole dollars. The cap catches a typo like 50000000, and keeps far below
+    # Postgres's integer limit (about 2.1 billion), which would be a 500.
+    price = serializers.IntegerField(
+        min_value=1,
+        max_value=1_000_000,
+        required=False,
+        allow_null=True,
+        error_messages={
+            "invalid": "Enter a price in whole dollars, like 250.",
+            "min_value": "Enter a price of at least $1.",
+            "max_value": "Enter a price of $1,000,000 or less.",
+        },
+    )
+
     # Sellers must choose these to save, even when editing an older listing
     # that has neither set.
     REQUIRED_CHOICE_MESSAGES = {
         "category": "Choose a category.",
         "fits": "Choose which cars it fits.",
+    }
+    REQUIRED_TEXT_MESSAGES = {
+        "title": "Add a title.",
+        "price": "Enter a price of at least $1.",
+        "description": "Add a description.",
     }
     # Only the listing's owner gets these in the response.
     OWNER_ONLY_FIELDS = ["created_at", "bumped_at"]
@@ -115,10 +157,12 @@ class ListingSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         # A PATCH may leave a field out, so check the value the listing would
         # end up with: the incoming one, or else what's already saved.
+        # "Missing" is None or "", never 0 (the price's min_value catches that).
+        required = {**self.REQUIRED_TEXT_MESSAGES, **self.REQUIRED_CHOICE_MESSAGES}
         errors = {
             field: message
-            for field, message in self.REQUIRED_CHOICE_MESSAGES.items()
-            if not attrs.get(field, getattr(self.instance, field, ""))
+            for field, message in required.items()
+            if attrs.get(field, getattr(self.instance, field, None)) in (None, "")
         }
         if errors:
             raise serializers.ValidationError(errors)
