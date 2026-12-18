@@ -244,6 +244,7 @@ class SellerStateTests(APITestCase):
             {
                 "title": "GT40 intake",
                 "price": 100,
+                "description": "Ported",
                 "category": "engine",
                 "fits": "all",
                 "seller_state": "CA",
@@ -355,6 +356,104 @@ class ListingFieldsTests(APITestCase):
         response = self.patch({"category": ""})
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(set(response.data), {"category"})
+
+    def test_create_requires_title_price_and_description(self):
+        messages = {
+            "title": "Add a title.",
+            "price": "Enter a price of at least $1.",
+            "description": "Add a description.",
+        }
+        for field, message in messages.items():
+            with self.subTest(field=field):
+                data = self.valid_data()
+                del data[field]
+                response = self.post(data)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data, {field: [message]})
+        self.assertFalse(Listing.objects.exclude(pk=self.not_set.pk).exists())
+
+    def test_create_rejects_whitespace_title_and_description(self):
+        response = self.post(self.valid_data(title="   ", description="\n "))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(set(response.data), {"title", "description"})
+
+    def test_create_rejects_out_of_range_prices(self):
+        cases = {
+            0: "Enter a price of at least $1.",
+            -50: "Enter a price of at least $1.",
+            1_000_001: "Enter a price of $1,000,000 or less.",
+            "12.50": "Enter a price in whole dollars, like 250.",
+        }
+        for price, message in cases.items():
+            with self.subTest(price=price):
+                response = self.post(self.valid_data(price=price))
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.data, {"price": [message]})
+
+    def test_create_accepts_the_limits(self):
+        response = self.post(
+            self.valid_data(title="x" * 100, description="y" * 250, price=1_000_000)
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        response = self.post(self.valid_data(price=1))
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_create_rejects_long_title_and_description(self):
+        response = self.post(self.valid_data(title="x" * 101, description="y" * 251))
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.data,
+            {
+                "title": ["Keep the title under 100 characters."],
+                "description": ["Keep the description under 250 characters."],
+            },
+        )
+
+    def test_create_strips_surrounding_whitespace_from_title(self):
+        response = self.post(self.valid_data(title="  T-5  "))
+        self.assertEqual(response.data["title"], "T-5")
+
+    def test_patching_only_condition_on_valid_listing_succeeds(self):
+        Listing.objects.filter(pk=self.not_set.pk).update(
+            category="engine", fits="aero"
+        )
+        response = self.patch({"condition": "fair"})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.not_set.refresh_from_db()
+        self.assertEqual(self.not_set.condition, "fair")
+
+    def test_patch_cannot_blank_title_or_description(self):
+        Listing.objects.filter(pk=self.not_set.pk).update(
+            category="engine", fits="aero"
+        )
+        for field in ("title", "description"):
+            with self.subTest(field=field):
+                response = self.patch({field: "  "})
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(set(response.data), {field})
+        self.not_set.refresh_from_db()
+        self.assertEqual(self.not_set.title, "K-member")
+
+    def test_patch_on_listing_with_saved_null_asks_for_it(self):
+        # An older row with a null description can't be saved until it has one,
+        # just like an older row with no category.
+        Listing.objects.filter(pk=self.not_set.pk).update(
+            category="engine", fits="aero", description=None
+        )
+        response = self.patch({"price": 250})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data, {"description": ["Add a description."]})
+        response = self.patch({"price": 250, "description": "Now described"})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_patch_leaves_an_existing_long_title_alone(self):
+        # The length cap only checks incoming values, so a listing saved before
+        # the cap can still have its price edited.
+        Listing.objects.filter(pk=self.not_set.pk).update(
+            category="engine", fits="aero", title="x" * 150
+        )
+        response = self.patch({"price": 250})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_not_set_listing_stays_public_with_blank_labels(self):
         response = self.client.get(self.url)
@@ -1289,6 +1388,7 @@ class BrandApiTests(APITestCase):
     def listing(self, title="Part", **fields):
         fields.setdefault("user", self.seller)
         fields.setdefault("username", fields["user"].username)
+        fields.setdefault("description", "Used")
         return Listing.objects.create(title=title, price=1, **fields)
 
     def suggest(self, name, user=None):
