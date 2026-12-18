@@ -62,6 +62,9 @@ export default function ListingForm() {
     }
   };
 
+  // required, min/max and maxLength mirror the API's rules (ListingSerializer)
+  // so the browser can point at a missed field before anything is sent. They
+  // only help honest users: the API is what enforces them.
   return (
     <CreateListingContainer>
       <div className="createListingWrapper">
@@ -79,7 +82,7 @@ export default function ListingForm() {
             <h2>Create a listing</h2>
             <label className="field">
               Listing title
-              <input type="text" name="title" />
+              <input type="text" name="title" maxLength="100" required />
             </label>
             <div className="row2">
               <BrandField />
@@ -99,7 +102,14 @@ export default function ListingForm() {
             <div className="row2 keepOnPhone">
               <label className="field">
                 Price
-                <input type="number" name="price" />
+                <input
+                  type="number"
+                  name="price"
+                  min="1"
+                  max="1000000"
+                  step="1"
+                  required
+                />
               </label>
               <label className="field">
                 Condition
@@ -113,7 +123,7 @@ export default function ListingForm() {
             </div>
             <label className="field">
               Description
-              <textarea name="description" maxLength="250" />
+              <textarea name="description" maxLength="250" required />
             </label>
             <small className="hint">Up to 250 characters.</small>
             <label className="field">
