@@ -63,7 +63,15 @@ export default function MainNav() {
         {menuOpen ? "✕" : "☰"}
       </HamburgerButton>
       <NavRight $open={menuOpen}>
-        <ul>
+        {/* Tapping the page you're already on doesn't change the URL, so the
+            effect above never runs. One handler on the list catches clicks
+            from any link inside it, including links added later. On desktop
+            menuOpen is already false, so this changes nothing there. */}
+        <ul
+          onClick={(e) => {
+            if (e.target.closest("a")) setMenuOpen(false);
+          }}
+        >
           <li>
             <Link to="/browse">Browse</Link>
           </li>
