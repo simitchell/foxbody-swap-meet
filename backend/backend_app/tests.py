@@ -1593,3 +1593,62 @@ class ListingFieldsMigrationTests(TransactionTestCase):
         # Distinct and in id order, so sorting by Newest is stable.
         bumped = [listing.bumped_at for listing in listings]
         self.assertEqual(bumped, sorted(set(bumped)))
+
+
+class LogoutTests(APITestCase):
+    """Logout blacklists the refresh token even when the access token is dead."""
+
+    def setUp(self):
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        self.user = make_user("leaving")
+        self.refresh = RefreshToken.for_user(self.user)
+        self.access = self.refresh.access_token
+
+    def logout(self, authorization=None, body=None):
+        if authorization:
+            self.client.credentials(HTTP_AUTHORIZATION=authorization)
+        if body is None:
+            body = {"refresh_token": str(self.refresh)}
+        return self.client.post("/logout/", body, format="json")
+
+    def assert_refresh_is_dead(self):
+        self.client.credentials()
+        response = self.client.post(
+            "/token/refresh/", {"refresh": str(self.refresh)}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_valid_access_token_blacklists_refresh(self):
+        response = self.logout(f"Bearer {self.access}")
+        self.assertEqual(response.status_code, status.HTTP_205_RESET_CONTENT)
+        self.assert_refresh_is_dead()
+
+    def test_expired_access_token_still_blacklists_refresh(self):
+        # The access token lives 30 minutes; a tab left open longer sends a
+        # dead one with the logout.
+        self.access.set_exp(lifetime=-timedelta(minutes=1))
+        response = self.logout(f"Bearer {self.access}")
+        self.assertEqual(response.status_code, status.HTTP_205_RESET_CONTENT)
+        self.assert_refresh_is_dead()
+
+    def test_garbled_access_token_still_blacklists_refresh(self):
+        response = self.logout("Bearer not-a-real-token")
+        self.assertEqual(response.status_code, status.HTTP_205_RESET_CONTENT)
+        self.assert_refresh_is_dead()
+
+    def test_refresh_token_alone_is_enough(self):
+        response = self.logout()
+        self.assertEqual(response.status_code, status.HTTP_205_RESET_CONTENT)
+        self.assert_refresh_is_dead()
+
+    def test_missing_or_bad_refresh_token_is_a_400(self):
+        for body in ({}, {"refresh_token": "garbage"}, {"refresh_token": str(self.access)}):
+            with self.subTest(body=body):
+                response = self.logout(body=body)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_logging_out_twice_is_a_400(self):
+        self.logout()
+        response = self.logout()
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
