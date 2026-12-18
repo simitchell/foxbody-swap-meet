@@ -1,8 +1,7 @@
-import { useState } from "react";
-import React from "react";
+import { useEffect, useState } from "react";
 import { Nav, NavLeft, NavRight, HamburgerButton } from "./StyleNav";
 import Button from "@mui/material/Button";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LogoSVGSmall } from "../../../public/FoxBodySwapMeetLogoSmall";
 import { useAuth } from "../../AuthContext";
 
@@ -12,6 +11,15 @@ export default function MainNav() {
   const [search, setSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const { pathname, search: query } = useLocation();
+
+  // The navbar lives in the root layout, so it stays mounted (and keeps
+  // menuOpen) while the page below it changes. Close the phone menu whenever
+  // the URL changes, however that happened: a menu link, the logo, a search,
+  // Back/Forward, or a redirect like RequireAuth's.
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname, query]);
 
   // Always a fresh search: this is the quick, broad tool, so it starts from
   // everything rather than narrowing whatever filters happen to be on. The
