@@ -246,7 +246,7 @@
       (documented in CLAUDE.md)
 - [x] Update CLAUDE.md's "DO NOT hit the prod database" section and dev.sh
       comments to match (overrides become a backstop, not the only guard)
-- [ ] Remove the unused PROFILE_NOTIFICATION_EMAIL variable from Railway
+- [x] (deleted in the Railway dashboard, Dec 18) Remove the unused PROFILE_NOTIFICATION_EMAIL variable from Railway
       (leftover from feature/profile-email-notifications; no code reads it)
 - [x] (fix/required-fields-and-route-guards) RENDER_EXTERNAL_HOSTNAME block in settings.py (duplicated, from the old
       Render hosting) can be deleted
@@ -450,3 +450,13 @@
       the API catches it, so only add a pattern if it ever matters
 - [ ] An older listing with no saved description can't be edited until the
       seller adds one; fine, but watch for confused sellers
+
+## Phone menu closes after navigating (fix/mobile-menu-close)
+
+- [x] BUG: the phone menu stayed open over the new page after tapping a link
+      (NavBar lives in the root layout, so menuOpen carried over); it now
+      closes on any URL change: menu links, logos, search, Back, redirects
+- [x] Tapping the current page's link closes it too (one click handler on
+      the menu list)
+- [x] Hamburger button has aria-expanded / aria-controls; Escape closes the
+      menu and returns focus to the button; tapping outside closes it
