@@ -97,8 +97,9 @@ venv/bin/python manage.py seed_dev_data --unstamped         # leave them unrepor
   up with, so a PATCH of only the price on a Not-set listing gets a 400). The
   response also has read-only `category_label` and `fits_label`. Title (100
   chars), description (250) and price (whole dollars, $1 to $1,000,000) are
-  required the same way, in the serializer only: the model stays `null=True`
-  until prod is checked for null rows.
+  required the same way. The database also has them NOT NULL and title as
+  `varchar(100)` (migration 0039); the other limits and the messages live only
+  in the serializer, and an empty description is still possible in the DB.
 - Listing dates, on purpose two fields: `created_at` is when it was first posted
   and never changes (null for listings from before Nov 2026, never an invented
   date). `bumped_at` is what "Newest" sorts by; a future paid bump will set it to

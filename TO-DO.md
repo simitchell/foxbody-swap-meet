@@ -444,8 +444,10 @@
 - [x] /logout/ takes the refresh token alone, so an expired access token no
       longer leaves the refresh token usable
 - [x] Removed the duplicated RENDER_EXTERNAL_HOSTNAME blocks from settings.py
-- [ ] Make Listing title/price/description non-null (after checking prod for
-      nulls with the SELECT from this PR), in its own PR with a migration
+- [x] (chore/listing-fields-not-null, migration 0039) Make Listing title/price/description non-null (after checking prod for
+      nulls with the SELECT from this PR), in its own PR with a migration.
+      Prod checked Dec 18: 10 listings, no nulls or blanks, none over the new
+      limits, so the migration is safe. Plan to also set max_length=100 on title.
 - [ ] A title of only spaces gets past the browser (required counts spaces);
       the API catches it, so only add a pattern if it ever matters
 - [ ] An older listing with no saved description can't be edited until the
@@ -460,3 +462,20 @@
       the menu list)
 - [x] Hamburger button has aria-expanded / aria-controls; Escape closes the
       menu and returns focus to the button; tapping outside closes it
+
+## Listing fields NOT NULL (chore/listing-fields-not-null)
+
+- [x] Migration 0039: title, price and description NOT NULL, title
+      varchar(100); no default on purpose, so a stray null fails loudly
+- [x] Tests that needed null or over-long rows removed or switched to an
+      empty description
+- [ ] filters.py still sorts price with nulls_last; harmless now that price
+      can't be null, could be simplified someday
+
+## Up next (paused Dec 22, after the NOT NULL PR)
+
+- [ ] Add pending brands to the Friday digest email (item above); Fridays run
+      13:00 UTC
+- [ ] Prod checks: direct /search/5.0 links, an expired session on /profile,
+      and the Filters panel on a phone
+- [ ] Redo chore/lint-cleanup on fresh main
