@@ -434,25 +434,17 @@ class ListingFieldsTests(APITestCase):
         self.not_set.refresh_from_db()
         self.assertEqual(self.not_set.title, "K-member")
 
-    def test_patch_on_listing_with_saved_null_asks_for_it(self):
-        # An older row with a null description can't be saved until it has one,
-        # just like an older row with no category.
+    def test_patch_on_listing_with_saved_blank_asks_for_it(self):
+        # The database allows an empty description (only NULL is ruled out), so
+        # a row saved with one can't be edited until it has a real one, just
+        # like an older row with no category.
         Listing.objects.filter(pk=self.not_set.pk).update(
-            category="engine", fits="aero", description=None
+            category="engine", fits="aero", description=""
         )
         response = self.patch({"price": 250})
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data, {"description": ["Add a description."]})
         response = self.patch({"price": 250, "description": "Now described"})
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-    def test_patch_leaves_an_existing_long_title_alone(self):
-        # The length cap only checks incoming values, so a listing saved before
-        # the cap can still have its price edited.
-        Listing.objects.filter(pk=self.not_set.pk).update(
-            category="engine", fits="aero", title="x" * 150
-        )
-        response = self.patch({"price": 250})
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_not_set_listing_stays_public_with_blank_labels(self):
@@ -1224,11 +1216,6 @@ class ListingFilterTests(APITestCase):
         ids = self.ids("ordering=price")[:2]
         self.assertEqual(ids, [second.id, first.id])
 
-    def test_listings_with_no_price_sort_last_both_ways(self):
-        no_price = self.listing("No price", None)
-        self.assertEqual(self.ids("ordering=price")[-1], no_price.id)
-        self.assertEqual(self.ids("ordering=-price")[-1], no_price.id)
-
     def test_private_and_internal_orderings_are_rejected(self):
         for field in ("created_at", "-created_at", "bumped_at", "username"):
             with self.subTest(field=field):
@@ -1580,7 +1567,12 @@ class ListingFieldsMigrationTests(TransactionTestCase):
         self.addCleanup(self.migrate_to_latest)
         old_apps = self.migrate(self.BEFORE)
         OldListing = old_apps.get_model("backend_app", "Listing")
-        ids = [OldListing.objects.create(title=str(n), price=n).id for n in range(3)]
+        # A description too: 0039 makes it NOT NULL, and the cleanup migrates
+        # these rows through it.
+        ids = [
+            OldListing.objects.create(title=str(n), price=n, description="Used").id
+            for n in range(3)
+        ]
 
         new_apps = self.migrate(self.AFTER)
         NewListing = new_apps.get_model("backend_app", "Listing")

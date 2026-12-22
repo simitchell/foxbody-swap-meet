@@ -109,10 +109,14 @@ class Listing(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True
     )
-    title = models.CharField(null=True)
-    price = models.IntegerField(null=True)
+    # Required, and NOT NULL in the database since Dec 2026 (prod was checked
+    # for nulls first). The API's own limits and messages, like the $1 minimum,
+    # live in ListingSerializer; the database only enforces "present" and the
+    # title's length.
+    title = models.CharField(max_length=100)
+    price = models.IntegerField()
     image_url = models.ImageField(upload_to=upload_to, blank=True, null=True)
-    description = models.TextField(null=True)
+    description = models.TextField()
     condition = models.CharField(
         max_length=10,
         choices=CONDITION_CHOICES,

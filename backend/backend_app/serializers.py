@@ -66,12 +66,12 @@ class ListingSerializer(serializers.ModelSerializer):
     )
     fits_label = serializers.CharField(source="get_fits_display", read_only=True)
 
-    # The model allows null for these (old rows may hold nulls), so declare them
-    # here to add the limits. "Missing or blank" is checked in validate(), not
-    # with required=True, so a PATCH is judged on the value the listing would
-    # end up with, the same way as Category and Fits. Length and range checks
-    # only see incoming values, so an older listing with a long title can still
-    # have its price edited. CharField strips whitespace, so "   " is blank.
+    # Declared here for the API's limits and readable messages; the database
+    # only enforces NOT NULL and the title's 100 characters. "Missing or blank"
+    # is checked in validate(), not with required=True, so a PATCH is judged on
+    # the value the listing would end up with, the same way as Category and
+    # Fits (an empty description is still possible in the database).
+    # CharField strips whitespace, so "   " is blank.
     title = serializers.CharField(
         max_length=100,
         required=False,
