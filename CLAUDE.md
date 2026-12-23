@@ -254,7 +254,14 @@ venv/bin/python manage.py seed_dev_data --unstamped         # leave them unrepor
 - Migrations 0014–0024 are a long rename war on the Cart user field; don't try to
   "clean them up." Just add new migrations going forward.
 - When adding a hostname, update `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and
-  `CORS_ALLOWED_ORIGINS` together.
+  `CORS_ALLOWED_ORIGINS` together. Exception: `healthcheck.railway.app` (the
+  Host Railway's health checker sends) is in `ALLOWED_HOSTS` only, since it
+  isn't a browser.
+- `GET /health/` is Railway's health check (web service only, never the cron):
+  a plain Django view, not DRF, so a bad Authorization header can't 401 it.
+  It returns 200 after `SELECT 1`, or 503 with no details if Postgres is down.
+  Keep it cheap and don't add S3/Resend checks: Railway polls it after deploy
+  too and restarts a server that fails it.
 - Email: `settings.py` uses django-anymail's Resend backend only when
   `SEND_REAL_EMAIL=true` and `RESEND_API_KEY` are set, else the console backend.
   Never key off the API key alone, so a stray key can't send real mail.

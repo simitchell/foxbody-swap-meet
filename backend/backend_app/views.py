@@ -1,6 +1,11 @@
 import math
 import os
-from django.db import IntegrityError, transaction
+import logging
+
+from django.db import IntegrityError, connection, transaction
+from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
 from django.db.models import Count
 from django.db.models.functions import Lower
 from django.shortcuts import render
@@ -77,6 +82,32 @@ class CartDeleteViewSet(generics.DestroyAPIView):
     def get_queryset(self):
         return Cart.objects.filter(user_id=self.request.user)
 
+
+
+logger = logging.getLogger(__name__)
+
+
+@never_cache
+@require_safe
+def health_check(request):
+    """Railway's health check: 200 when the app is up and can reach Postgres.
+
+    Railway waits for a 2xx before sending traffic to a new deploy, and keeps
+    checking afterwards, restarting a server that stops answering. So this is
+    deliberately cheap: one SELECT 1, no login, nothing written. A plain Django
+    view, not DRF, so a stray Authorization header can't turn it into a 401.
+
+    S3 and Resend aren't checked on purpose: their outages don't stop the site
+    from serving listings, and failing here would get healthy servers restarted.
+    """
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except Exception:
+        # Logged, not returned: the error text can include connection details.
+        logger.exception("Health check could not reach the database")
+        return JsonResponse({"status": "error", "database": "unavailable"}, status=503)
+    return JsonResponse({"status": "ok"})
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):

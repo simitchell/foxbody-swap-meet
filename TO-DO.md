@@ -91,7 +91,7 @@
 
 ## Ops
 
-- [ ] Health-check endpoint for Railway.
+- [x] (feature/health-check: GET /health/) Health-check endpoint for Railway.
 - [ ] Error monitoring (e.g. Sentry) — there's no `LOGGING` config today and no
       visibility into production failures.
 
@@ -492,11 +492,21 @@
 - [ ] Consider a per-username throttle only alongside a way to unlock (it
       lets anyone lock an account out), e.g. after email verification exists
 
-## Up next (paused Dec 23, after the security PR)
+## Health check (feature/health-check)
 
-- [ ] Health-check endpoint for Railway
+- [x] GET /health/: 200 after SELECT 1, 503 with no details if Postgres is
+      down; plain Django view, no auth, no-store; healthcheck.railway.app in
+      ALLOWED_HOSTS
+- [ ] After this deploys: web service → Settings → Healthcheck Path
+      `/health/` (not on signup-digest), then watch the next deploy pass it
+- [ ] Error monitoring (Sentry or at least a LOGGING config) would show the
+      health check's logged database errors; see the Ops item above
+
+## Up next (paused Dec 23, after the health check PR)
+
+- [ ] Set Railway's Healthcheck Path once this is live (item above)
+- [ ] Confirm the signup-digest cron ran Friday Dec 25 with pending brands
 - [ ] Prod checks: direct /search/5.0 links, an expired session on /profile,
       and the Filters panel on a phone
-- [ ] Confirm the signup-digest cron ran Friday Dec 25 with pending brands
 - [ ] Redo chore/lint-cleanup on fresh main
 - [ ] TO-DO tidy pass: several open items point at code that's since changed
