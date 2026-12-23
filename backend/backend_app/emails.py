@@ -4,10 +4,11 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import EmailMultiAlternatives
+from django.db.models import Count
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from .models import Listing
+from .models import Brand, Listing
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,33 @@ def send_signup_digest(profiles, now):
     return message
 
 
+def _pending_brands():
+    """Every brand still waiting for an admin, oldest first.
+
+    The whole queue, not just this week's suggestions: a brand left pending
+    keeps showing up until someone approves or merges it, so it can't be
+    forgotten. Nothing is stamped, unlike signups.
+    """
+    brands = (
+        Brand.objects.filter(is_approved=False)
+        .select_related("created_by")
+        .annotate(listing_count=Count("listings"))
+        .order_by("created_at", "id")
+    )
+    return [
+        {
+            "name": b.name,
+            # created_by is SET_NULL, so the suggester's account may be gone.
+            "suggested_by": b.created_by.username if b.created_by else "—",
+            "suggested": _eastern_time(b.created_at),
+            "listing_count": b.listing_count,
+            "admin_url": settings.BACKEND_URL
+            + reverse("admin:backend_app_brand_change", args=[b.pk]),
+        }
+        for b in brands
+    ]
+
+
 def build_signup_digest(profiles, now):
     """Render the digest without sending it (used directly by --dry-run).
 
@@ -101,18 +129,31 @@ def build_signup_digest(profiles, now):
         for p in profiles
     ]
 
+    pending_brands = _pending_brands()
+
     count = len(signups)
     if count == 0:
         subject = "Fox Body Swap Meet: No new signups this week"
     else:
         noun = "signup" if count == 1 else "signups"
         subject = f"Fox Body Swap Meet: {count} new {noun} this week"
+    # Only when there's something to do, so a quiet week's subject is unchanged
+    # and a waiting brand stands out in the inbox.
+    if pending_brands:
+        n = len(pending_brands)
+        subject += f", {n} brand{'' if n == 1 else 's'} to review"
 
     local_now = now.astimezone(EASTERN)
     context = {
         "subject": subject,
         "date": f"{local_now:%A, %B} {local_now.day}, {local_now.year}",
         "signups": signups,
+        "pending_brands": pending_brands,
+        # The admin's brand list filtered to pending, where they can be
+        # approved or merged in bulk.
+        "pending_brands_url": settings.BACKEND_URL
+        + reverse("admin:backend_app_brand_changelist")
+        + "?is_approved__exact=0",
         "total_users": User.objects.count(),
         "total_listings": Listing.objects.count(),
         "site_url": settings.SITE_URL,
