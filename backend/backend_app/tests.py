@@ -1,3 +1,4 @@
+import os
 import random
 import tempfile
 from datetime import date, timedelta
@@ -13,11 +14,12 @@ from django.core.management.base import CommandError
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from . import seed_data
 from .management.commands.seed_dev_data import Command as SeedCommand
@@ -1760,3 +1762,103 @@ class LogoutTests(APITestCase):
         self.logout()
         response = self.logout()
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class SecretKeySettingsTests(SimpleTestCase):
+    """settings.py refuses a missing or placeholder SECRET_KEY outside DEBUG.
+
+    Settings load once per process, so each case starts its own manage.py.
+    An empty string counts as set for django-environ, so backend/.env can't
+    fill in the real local key behind these.
+    """
+
+    def check(self, **env):
+        import subprocess
+        import sys
+
+        result = subprocess.run(
+            [sys.executable, "manage.py", "check"],
+            cwd=Path(__file__).resolve().parent.parent,
+            env={**os.environ, **env},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return result.returncode, result.stdout + result.stderr
+
+    def test_missing_key_without_debug_refuses_to_start(self):
+        code, output = self.check(DEBUG="false", SECRET_KEY="")
+        self.assertNotEqual(code, 0)
+        self.assertIn("SECRET_KEY is missing or a placeholder", output)
+
+    def test_placeholder_keys_without_debug_refuse_to_start(self):
+        for placeholder in ("your secret key", "<generate-a-random-string>"):
+            with self.subTest(placeholder=placeholder):
+                code, output = self.check(DEBUG="false", SECRET_KEY=placeholder)
+                self.assertNotEqual(code, 0)
+                self.assertIn("SECRET_KEY is missing or a placeholder", output)
+
+    def test_real_key_without_debug_starts(self):
+        code, output = self.check(DEBUG="false", SECRET_KEY="x" * 50)
+        self.assertEqual(code, 0, output)
+
+    def test_missing_key_with_debug_uses_a_local_key(self):
+        code, output = self.check(DEBUG="true", SECRET_KEY="")
+        self.assertEqual(code, 0, output)
+
+
+class LoginThrottleTests(APITestCase):
+    """token/ allows 20 attempts an hour per IP, right or wrong."""
+
+    def setUp(self):
+        # Throttle counters live in the cache, which outlasts each test.
+        cache.clear()
+        self.user = make_user("driver")
+        self.user.set_password("right-pass-123")
+        self.user.save()
+
+    def login(self, password="wrong", ip="203.0.113.7"):
+        # NUM_PROXIES=1, so DRF keys the throttle on X-Forwarded-For, as it
+        # does behind Railway's proxy.
+        return self.client.post(
+            "/token/",
+            {"username": "driver", "password": password},
+            format="json",
+            HTTP_X_FORWARDED_FOR=ip,
+        )
+
+    def test_twenty_attempts_then_429_even_with_the_right_password(self):
+        for _ in range(19):
+            self.assertEqual(self.login().status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.login("right-pass-123").status_code, status.HTTP_200_OK)
+
+        response = self.login("right-pass-123")
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertRegex(
+            response.data["detail"],
+            r"^Too many login attempts\. Please wait \d+ minutes? and try again\.$",
+        )
+        self.assertIn("Retry-After", response)
+
+    def test_other_ips_are_not_affected(self):
+        for _ in range(20):
+            self.login()
+        self.assertEqual(
+            self.login(ip="203.0.113.7").status_code,
+            status.HTTP_429_TOO_MANY_REQUESTS,
+        )
+        self.assertEqual(
+            self.login("right-pass-123", ip="198.51.100.9").status_code,
+            status.HTTP_200_OK,
+        )
+
+    def test_refresh_and_registration_have_their_own_limits(self):
+        for _ in range(20):
+            self.login()
+        response = self.client.post(
+            "/token/refresh/",
+            {"refresh": str(RefreshToken.for_user(self.user))},
+            format="json",
+            HTTP_X_FORWARDED_FOR="203.0.113.7",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)

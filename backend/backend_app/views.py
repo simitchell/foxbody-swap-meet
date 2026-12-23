@@ -1,3 +1,4 @@
+import math
 import os
 from django.db import IntegrityError, transaction
 from django.db.models import Count
@@ -40,7 +41,7 @@ from .serializers import (
 )
 
 import boto3
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import Throttled, ValidationError
 
 
 # Create your views here.
@@ -79,7 +80,32 @@ class CartDeleteViewSet(generics.DestroyAPIView):
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
+    """Login. Throttled per IP, so a password can't be guessed endlessly.
+
+    Every attempt counts, right or wrong: DRF's throttle runs before the
+    password is checked. 20 an hour is far more than a person retyping a
+    password needs, and caps a guessing script at about 480 tries a day per IP.
+    Per IP and not per username on purpose: a per-account limit would let
+    anyone lock a real seller out by failing their login on purpose.
+    """
+
     serializer_class = CustomTokenObtainPairSerializer
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def throttled(self, request, wait):
+        # DRF's default says "Request was throttled. Expected available in
+        # 3412 seconds." LoginForm shows this text as-is, so say it plainly.
+        minutes = max(1, math.ceil((wait or 60) / 60))
+        noun = "minute" if minutes == 1 else "minutes"
+        # Throttled(wait, ...) would append "Expected available in N seconds."
+        # to the message, so set wait afterward. DRF still sends it to the
+        # browser as the Retry-After header.
+        error = Throttled(
+            detail=f"Too many login attempts. Please wait {minutes} {noun} and try again."
+        )
+        error.wait = math.ceil(wait) if wait else None
+        raise error
 
 
 def check_image_moderation(image_file):
