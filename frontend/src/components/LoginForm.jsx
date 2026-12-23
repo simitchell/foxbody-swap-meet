@@ -82,6 +82,12 @@ export default function LoginForm() {
     }
     const data = await response.json().catch(() => ({}));
     const { access, refresh, userId } = data;
+    // 429: too many attempts from this connection. Saying "invalid password"
+    // here would send someone with the right password on a wild goose chase.
+    if (response.status === 429) {
+      showError(data.detail || "Too many login attempts. Please wait and try again.");
+      return;
+    }
     if (!response.ok || access === undefined) {
       showError("You have entered an invalid username or password.");
       return;

@@ -173,6 +173,8 @@ REST_FRAMEWORK = {
     # per-view (see RegisterView) so the rest of the API is unaffected.
     "DEFAULT_THROTTLE_RATES": {
         "registration": "5/hour",
+        # Login (token/), per IP: see CustomTokenObtainPairView.
+        "login": "20/hour",
     },
     # Railway puts one reverse proxy in front of the app, which sets
     # X-Forwarded-For to "<real client ip>" (single hop). Without this, DRF's
