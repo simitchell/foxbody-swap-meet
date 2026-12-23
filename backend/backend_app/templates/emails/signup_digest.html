@@ -41,6 +41,28 @@
                   {{ total_users }} account{{ total_users|pluralize }} &middot;
                   {{ total_listings }} listing{{ total_listings|pluralize }}
                 </p>
+                {% if pending_brands %}
+                <p class="text" style="margin:0 0 8px;color:#111111;">
+                  <strong>{{ pending_brands|length }} brand{{ pending_brands|length|pluralize }} to review</strong>, oldest first:
+                </p>
+                {% for b in pending_brands %}
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="row" style="border-top:1px solid #e5e7eb;">
+                  <tr>
+                    <td style="padding:12px 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.55;">
+                      <p class="text" style="margin:0 0 2px;color:#111111;font-size:16px;font-weight:bold;">{{ b.name }}</p>
+                      <p class="muted" style="margin:0;color:#6b7280;font-size:13px;">Suggested by {{ b.suggested_by }} &middot; {{ b.suggested }}</p>
+                      <p class="text" style="margin:0 0 6px;color:#111111;"><strong>Listings:</strong> {{ b.listing_count }}</p>
+                      <a href="{{ b.admin_url }}" class="link" style="color:#1565c0;font-size:13px;">Open in Django admin</a>
+                    </td>
+                  </tr>
+                </table>
+                {% endfor %}
+                <p class="text row" style="margin:0 0 28px;padding-top:12px;border-top:1px solid #e5e7eb;color:#111111;">
+                  <a href="{{ pending_brands_url }}" class="link" style="color:#1565c0;font-weight:bold;">Approve or merge them all &rarr;</a>
+                </p>
+                {% else %}
+                <p class="muted" style="margin:0 0 20px;color:#6b7280;font-size:14px;">No brands waiting for review.</p>
+                {% endif %}
                 {% if signups %}
                 <p class="text" style="margin:0 0 8px;color:#111111;">
                   <strong>{{ signups|length }} new since the last digest</strong>, oldest first:

@@ -711,6 +711,122 @@ class SignupDigestTests(TestCase):
         self.assertIn("newbie", output)
         self.assertIn("would stamp profile ids [%d]" % newbie.profile.pk, output)
 
+    def pending_brand(self, name, suggester=None, days_ago=0):
+        brand = Brand.objects.create(
+            name=name, is_approved=False, created_by=suggester
+        )
+        Brand.objects.filter(pk=brand.pk).update(
+            created_at=timezone.now() - timedelta(days=days_ago)
+        )
+        return brand
+
+    @override_settings(BACKEND_URL="https://api.example.com")
+    def test_pending_brands_are_listed_oldest_first(self):
+        seller = make_user("seller")
+        Profile.objects.filter(user=seller).update(signup_digest_sent_at=timezone.now())
+        Brand.objects.create(name="Approved Co", is_approved=True)
+        newer = self.pending_brand("Newer Parts", seller, days_ago=1)
+        older = self.pending_brand("Older Parts", seller, days_ago=9)
+        Listing.objects.create(
+            user=seller, username="seller", title="Cam", price=100, brand=older
+        )
+
+        self.run_digest()
+
+        message = mail.outbox[0]
+        self.assertEqual(
+            message.subject,
+            "Fox Body Swap Meet: No new signups this week, 2 brands to review",
+        )
+        body = message.body
+        self.assertIn("Brands to review (2), oldest first:", body)
+        self.assertNotIn("Approved Co", body)
+        self.assertLess(body.index("Older Parts"), body.index("Newer Parts"))
+        older_block = body.split("\nOlder Parts\n")[1].split("\nNewer Parts\n")[0]
+        self.assertIn("Suggested by: seller, ", older_block)
+        self.assertIn("Listings:     1", older_block)
+        self.assertIn("/admin/backend_app/brand/%d/change/" % older.pk, older_block)
+        self.assertIn(
+            "/admin/backend_app/brand/%d/change/" % newer.pk,
+            body.split("\nNewer Parts\n")[1],
+        )
+        self.assertIn(
+            "Approve or merge them all: https://api.example.com"
+            "/admin/backend_app/brand/?is_approved__exact=0",
+            body,
+        )
+
+    def test_pending_brands_sit_above_signups_and_join_the_subject(self):
+        make_user("newbie")
+        self.pending_brand("Solo Brand")
+        self.run_digest()
+        message = mail.outbox[0]
+        self.assertEqual(
+            message.subject,
+            "Fox Body Swap Meet: 1 new signup this week, 1 brand to review",
+        )
+        self.assertLess(
+            message.body.index("Brands to review"), message.body.index("newbie")
+        )
+
+    def test_no_pending_brands_leaves_the_subject_alone(self):
+        Brand.objects.create(name="Approved Co", is_approved=True)
+        self.run_digest()
+        message = mail.outbox[0]
+        self.assertEqual(message.subject, "Fox Body Swap Meet: No new signups this week")
+        self.assertIn("No brands waiting for review.", message.body)
+        self.assertNotIn("Brands to review", message.body)
+
+    def test_pending_brand_whose_suggester_is_gone(self):
+        self.pending_brand("Orphan Brand", suggester=None)
+        self.run_digest()
+        self.assertIn("Suggested by: —, ", mail.outbox[0].body)
+
+    def test_dry_run_shows_pending_brands_and_changes_nothing(self):
+        brand = self.pending_brand("Dry Brand")
+        output = self.run_digest("--dry-run")
+        self.assertIn("Dry Brand", output)
+        self.assertIn("1 brand to review", output)
+        brand.refresh_from_db()
+        self.assertFalse(brand.is_approved)
+
+    def test_html_version_lists_pending_brands_escaped(self):
+        # A brand name is typed by a seller, so it's untrusted like a username.
+        brand = self.pending_brand("<i>Sketchy</i> Speed")
+        self.run_digest()
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("1 brand to review", html)
+        self.assertIn("&lt;i&gt;Sketchy&lt;/i&gt; Speed", html)
+        self.assertNotIn("<i>Sketchy</i>", html)
+        self.assertIn("/admin/backend_app/brand/%d/change/" % brand.pk, html)
+        self.assertIn("/admin/backend_app/brand/?is_approved__exact=0", html)
+        self.assertLess(
+            html.index("brand to review</strong>"),
+            html.index("No new signups since the last digest"),
+        )
+
+    def test_review_link_opens_the_admin_filtered_to_pending(self):
+        # The admin quietly redirects an unknown filter to "?e=1" with every
+        # brand shown, so check the link's filter really applies.
+        self.pending_brand("Waiting Brand")
+        Brand.objects.create(name="Approved Co", is_approved=True)
+        self.run_digest()
+        url = mail.outbox[0].body.split("Approve or merge them all: ")[1].split()[0]
+        path = url[url.index("/admin/"):]
+        self.client.force_login(
+            User.objects.create_superuser("boss", "boss@example.com", "pw-12345!")
+        )
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Waiting Brand")
+        self.assertNotContains(response, "Approved Co")
+
+    def test_html_version_says_when_no_brands_are_waiting(self):
+        self.run_digest()
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("No brands waiting for review.", html)
+        self.assertNotIn("to review</strong>", html)
+
     def test_html_in_username_is_escaped(self):
         make_user("<b>bold</b>")
         self.run_digest()

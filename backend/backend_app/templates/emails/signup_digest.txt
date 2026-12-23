@@ -2,7 +2,18 @@
 {{ date }}
 
 Site totals: {{ total_users }} account{{ total_users|pluralize }}, {{ total_listings }} listing{{ total_listings|pluralize }}
-{% if signups %}
+{% if pending_brands %}
+Brands to review ({{ pending_brands|length }}), oldest first:
+{% for b in pending_brands %}
+{{ b.name }}
+  Suggested by: {{ b.suggested_by }}, {{ b.suggested }}
+  Listings:     {{ b.listing_count }}
+  Admin:        {{ b.admin_url }}
+{% endfor %}
+Approve or merge them all: {{ pending_brands_url }}
+{% else %}
+No brands waiting for review.
+{% endif %}{% if signups %}
 New since the last digest ({{ signups|length }}), oldest first:
 {% for s in signups %}
 {{ s.username }}
