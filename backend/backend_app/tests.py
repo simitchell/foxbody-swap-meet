@@ -805,6 +805,22 @@ class SignupDigestTests(TestCase):
             html.index("No new signups since the last digest"),
         )
 
+    def test_review_link_opens_the_admin_filtered_to_pending(self):
+        # The admin quietly redirects an unknown filter to "?e=1" with every
+        # brand shown, so check the link's filter really applies.
+        self.pending_brand("Waiting Brand")
+        Brand.objects.create(name="Approved Co", is_approved=True)
+        self.run_digest()
+        url = mail.outbox[0].body.split("Approve or merge them all: ")[1].split()[0]
+        path = url[url.index("/admin/"):]
+        self.client.force_login(
+            User.objects.create_superuser("boss", "boss@example.com", "pw-12345!")
+        )
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Waiting Brand")
+        self.assertNotContains(response, "Approved Co")
+
     def test_html_version_says_when_no_brands_are_waiting(self):
         self.run_digest()
         html = mail.outbox[0].alternatives[0][0]

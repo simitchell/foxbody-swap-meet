@@ -384,11 +384,11 @@
 - [x] Brand field on the create and edit forms, with "Add …" for unlisted names
 - [x] "Brand · Category" on cards (two lines below desktop) and Brand on detail
 - [x] Seed data has brands, some unbranded, and two pending
-- [ ] Review pending brands regularly: a seller at 5 pending can't suggest more
+- [x] (the Friday digest now lists them every week until handled) Review pending brands regularly: a seller at 5 pending can't suggest more
 - [ ] A listing posted in the instant after choosing "Add …" can save with no brand;
       consider disabling Post Listing while a suggestion is saving
 - [ ] Sellers aren't told when a suggested brand is approved or merged
-- [ ] Add pending brands to the Friday digest email: how many are waiting, their
+- [x] (feature/digest-pending-brands) Add pending brands to the Friday digest email: how many are waiting, their
       names, and a link to the admin filtered to pending
 
 ## Browse page (feature/browse-page)
@@ -472,10 +472,22 @@
 - [ ] filters.py still sorts price with nulls_last; harmless now that price
       can't be null, could be simplified someday
 
-## Up next (paused Dec 22, after the NOT NULL PR)
+## Pending brands in the Friday digest (feature/digest-pending-brands)
 
-- [ ] Add pending brands to the Friday digest email (item above); Fridays run
-      13:00 UTC
+- [x] Digest lists every pending brand, oldest first: suggester, when, listing
+      count, admin link, plus "Approve or merge them all" (admin filtered to
+      pending); text and HTML, light and dark mode
+- [x] Subject adds "N brands to review" only when some are waiting
+- [ ] After merging, confirm the signup-digest cron service picked up the new
+      code before Friday 13:00 UTC (it may not redeploy with the web service)
+
+## Up next (paused Dec 23, after the digest PR)
+
+- [ ] Security quick wins in one PR: refuse to start without a real SECRET_KEY
+      when DEBUG is off (it falls back to "your secret key"), and throttle
+      token/ (login) like register/
+- [ ] Health-check endpoint for Railway
 - [ ] Prod checks: direct /search/5.0 links, an expired session on /profile,
       and the Filters panel on a phone
 - [ ] Redo chore/lint-cleanup on fresh main
+- [ ] TO-DO tidy pass: several open items point at code that's since changed

@@ -256,7 +256,10 @@ venv/bin/python manage.py seed_dev_data --unstamped         # leave them unrepor
   never breaks.
 - Weekly signup digest: `manage.py send_signup_digest` emails
   `SIGNUP_DIGEST_TO` a summary of profiles whose `signup_digest_sent_at` is
-  null, then stamps exactly those profiles. Unlike the welcome email it fails
+  null, then stamps exactly those profiles. It also lists every pending brand
+  (oldest first, with an admin link filtered to pending) and adds "N brands to
+  review" to the subject only when some wait; brands aren't stamped, so one
+  repeats weekly until approved or merged. Unlike the welcome email it fails
   loudly: a send error stamps nothing and raises `CommandError`, so the people
   roll into the next digest. `--dry-run` prints and stamps nothing. It runs on
   a separate Railway cron service, `signup-digest` (`0 13 * * 5`, Fridays
