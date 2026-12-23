@@ -790,6 +790,27 @@ class SignupDigestTests(TestCase):
         brand.refresh_from_db()
         self.assertFalse(brand.is_approved)
 
+    def test_html_version_lists_pending_brands_escaped(self):
+        # A brand name is typed by a seller, so it's untrusted like a username.
+        brand = self.pending_brand("<i>Sketchy</i> Speed")
+        self.run_digest()
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("1 brand to review", html)
+        self.assertIn("&lt;i&gt;Sketchy&lt;/i&gt; Speed", html)
+        self.assertNotIn("<i>Sketchy</i>", html)
+        self.assertIn("/admin/backend_app/brand/%d/change/" % brand.pk, html)
+        self.assertIn("/admin/backend_app/brand/?is_approved__exact=0", html)
+        self.assertLess(
+            html.index("brand to review</strong>"),
+            html.index("No new signups since the last digest"),
+        )
+
+    def test_html_version_says_when_no_brands_are_waiting(self):
+        self.run_digest()
+        html = mail.outbox[0].alternatives[0][0]
+        self.assertIn("No brands waiting for review.", html)
+        self.assertNotIn("to review</strong>", html)
+
     def test_html_in_username_is_escaped(self):
         make_user("<b>bold</b>")
         self.run_digest()
