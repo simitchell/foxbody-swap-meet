@@ -40,13 +40,13 @@
 - [x] Registration bypasses password validation: `RegisterView` calls
       `make_password()` directly without running `AUTH_PASSWORD_VALIDATORS`, so
       weak passwords are accepted. Run `validate_password` in `UserSerializer`.
-- [ ] Make `SECRET_KEY` and `DEBUG` env-driven and fail loudly in production.
+- [x] (fix/secret-key-and-login-throttle; DEBUG was already env-driven) Make `SECRET_KEY` and `DEBUG` env-driven and fail loudly in production.
       `SECRET_KEY` currently falls back to the literal `"your secret key"` and
       there is no explicit `DEBUG` setting in `settings.py`.
 - [x] Add DRF throttling on `register/` — `ScopedRateThrottle` (5/hour per IP,
       `NUM_PROXIES=1` for Railway's proxy). Scoped to this view only, so the
       rest of the API (including `token/`) is unaffected.
-- [ ] `token/` (login) is still brute-forceable — no throttling on it yet.
+- [x] (fix/secret-key-and-login-throttle: 20/hour per IP) `token/` (login) is still brute-forceable — no throttling on it yet.
 - [x] Honeypot field on registration — hidden form field real users never
       fill in; rejects with a generic error if it's non-empty.
 - [x] Cloudflare Turnstile on registration — frontend widget + backend
@@ -481,13 +481,22 @@
 - [ ] After merging, confirm the signup-digest cron service picked up the new
       code before Friday 13:00 UTC (it may not redeploy with the web service)
 
-## Up next (paused Dec 23, after the digest PR)
+## Secret key and login throttle (fix/secret-key-and-login-throttle)
 
-- [ ] Security quick wins in one PR: refuse to start without a real SECRET_KEY
-      when DEBUG is off (it falls back to "your secret key"), and throttle
-      token/ (login) like register/
+- [x] With DEBUG off, settings refuse to start if SECRET_KEY is missing or a
+      placeholder ("your secret key", .env.example's); DEBUG gets a local key
+- [x] token/ throttled to 20 attempts an hour per IP, with a plain "Too many
+      login attempts. Please wait N minutes" message that LoginForm shows
+- [ ] Throttle counters are in-memory (one gunicorn worker): a redeploy
+      resets them. Move to a shared cache only if we add workers or servers
+- [ ] Consider a per-username throttle only alongside a way to unlock (it
+      lets anyone lock an account out), e.g. after email verification exists
+
+## Up next (paused Dec 23, after the security PR)
+
 - [ ] Health-check endpoint for Railway
 - [ ] Prod checks: direct /search/5.0 links, an expired session on /profile,
       and the Filters panel on a phone
+- [ ] Confirm the signup-digest cron ran Friday Dec 25 with pending brands
 - [ ] Redo chore/lint-cleanup on fresh main
 - [ ] TO-DO tidy pass: several open items point at code that's since changed

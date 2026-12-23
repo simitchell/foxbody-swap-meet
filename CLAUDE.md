@@ -37,6 +37,9 @@ npm run lint       # eslint, --max-warnings 0
 ```
 
 ### Local full-stack testing — DO NOT hit the prod database
+With `DEBUG` off, `settings.py` refuses to start (ImproperlyConfigured) when
+`SECRET_KEY` is missing or a known placeholder; with `DEBUG` on it uses a
+throwaway local key.
 `settings.py` loads `backend/.env`, which holds **local-only** values (as of Nov
 2026): the local `foxbody_local` Postgres, blank AWS keys (uploads go to local
 `mediafiles/`), `SKIP_IMAGE_MODERATION`, Cloudflare's always-pass Turnstile test
@@ -121,6 +124,11 @@ venv/bin/python manage.py seed_dev_data --unstamped         # leave them unrepor
   and save succeed). `LogoutView` takes only the refresh token (`AllowAny` with
   `authentication_classes = []`, since SimpleJWT 401s an expired Bearer header
   even on `AllowAny`), so logout still blacklists it after the access token dies.
+  Throttles are per view and per IP (`NUM_PROXIES=1` for Railway's proxy), in
+  `DEFAULT_THROTTLE_RATES`: `register/` 5/hour, `token/` 20/hour (every
+  attempt counts; per IP so nobody can lock a seller out). Counters live in the
+  in-memory cache, so a restart resets them; tests that hit these views call
+  `cache.clear()` in `setUp`.
 - `GET /listing/` is paginated and filtered, by `ListingPagination` and
   `ListingFilter` (`filters.py`, using django-filter), on that view only. The
   response is `{ count, next, previous, results }`; a page past the end is a 404,
