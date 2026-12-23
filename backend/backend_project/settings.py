@@ -51,6 +51,10 @@ ALLOWED_HOSTS = [
     "finalproject-production-bb8b.up.railway.app",
     "foxbodyswapmeet.netlify.app",
     "foxbodyswapmeet.com",
+    # Railway's health checker sends this Host header; without it Django
+    # answers 400 and every deploy fails its check. Only here, not in CSRF or
+    # CORS below: the checker isn't a browser and sends no cookies or scripts.
+    "healthcheck.railway.app",
 ]
 
 CSRF_TRUSTED_ORIGINS = [

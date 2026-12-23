@@ -38,6 +38,8 @@ router.register(r"profile", views.ProfileViewSet)
 
 urlpatterns = [
     path("", include(router.urls)),
+    # Railway's health check (service Settings, Healthcheck Path: /health/).
+    path("health/", views.health_check, name="health"),
     path("admin/", admin.site.urls),
     path("hijack/", include("hijack.urls")),
     # path("api/users/", include("users.urls")),

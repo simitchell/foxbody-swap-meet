@@ -1862,3 +1862,37 @@ class LoginThrottleTests(APITestCase):
             HTTP_X_FORWARDED_FOR="203.0.113.7",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+class HealthCheckTests(TestCase):
+    """/health/ is what Railway polls before and after a deploy goes live."""
+
+    def test_ok_with_railways_host_header(self):
+        response = self.client.get("/health/", HTTP_HOST="healthcheck.railway.app")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+        self.assertIn("no-store", response["Cache-Control"])
+
+    def test_unknown_hosts_are_still_refused(self):
+        response = self.client.get("/health/", HTTP_HOST="evil.example")
+        self.assertEqual(response.status_code, 400)
+
+    def test_a_bad_token_does_not_matter(self):
+        response = self.client.get(
+            "/health/", HTTP_AUTHORIZATION="Bearer not-a-real-token"
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_database_down_is_a_503_without_details(self):
+        with mock.patch(
+            "backend_app.views.connection.cursor",
+            side_effect=RuntimeError("could not connect to db.internal:5432"),
+        ), self.assertLogs("backend_app.views", level="ERROR"):
+            response = self.client.get("/health/")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json(), {"status": "error", "database": "unavailable"})
+        self.assertNotIn("db.internal", response.content.decode())
+
+    def test_only_reads(self):
+        self.assertEqual(self.client.head("/health/").status_code, 200)
+        self.assertEqual(self.client.post("/health/").status_code, 405)
