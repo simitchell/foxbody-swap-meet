@@ -1,3 +1,4 @@
+import os
 import random
 import tempfile
 from datetime import date, timedelta
@@ -13,7 +14,7 @@ from django.core.management.base import CommandError
 from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.db.models import ProtectedError
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
@@ -1760,3 +1761,46 @@ class LogoutTests(APITestCase):
         self.logout()
         response = self.logout()
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class SecretKeySettingsTests(SimpleTestCase):
+    """settings.py refuses a missing or placeholder SECRET_KEY outside DEBUG.
+
+    Settings load once per process, so each case starts its own manage.py.
+    An empty string counts as set for django-environ, so backend/.env can't
+    fill in the real local key behind these.
+    """
+
+    def check(self, **env):
+        import subprocess
+        import sys
+
+        result = subprocess.run(
+            [sys.executable, "manage.py", "check"],
+            cwd=Path(__file__).resolve().parent.parent,
+            env={**os.environ, **env},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return result.returncode, result.stdout + result.stderr
+
+    def test_missing_key_without_debug_refuses_to_start(self):
+        code, output = self.check(DEBUG="false", SECRET_KEY="")
+        self.assertNotEqual(code, 0)
+        self.assertIn("SECRET_KEY is missing or a placeholder", output)
+
+    def test_placeholder_keys_without_debug_refuse_to_start(self):
+        for placeholder in ("your secret key", "<generate-a-random-string>"):
+            with self.subTest(placeholder=placeholder):
+                code, output = self.check(DEBUG="false", SECRET_KEY=placeholder)
+                self.assertNotEqual(code, 0)
+                self.assertIn("SECRET_KEY is missing or a placeholder", output)
+
+    def test_real_key_without_debug_starts(self):
+        code, output = self.check(DEBUG="false", SECRET_KEY="x" * 50)
+        self.assertEqual(code, 0, output)
+
+    def test_missing_key_with_debug_uses_a_local_key(self):
+        code, output = self.check(DEBUG="true", SECRET_KEY="")
+        self.assertEqual(code, 0, output)

@@ -15,6 +15,8 @@ import environ
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 env = environ.Env()
 environ.Env.read_env(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
@@ -24,12 +26,24 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("SECRET_KEY", default="your secret key")
-
 # Off unless DEBUG=true is exported. Needed locally so Django serves /media/
 # uploads (urls.py's static() is a no-op when DEBUG is False). Never set in prod.
 DEBUG = os.environ.get("DEBUG", "").lower() == "true"
+
+# Signs login tokens (SimpleJWT uses it by default), admin sessions and password
+# reset links, so anyone who knows it can forge them. It used to fall back to a
+# placeholder published in this repo; now a server without DEBUG refuses to
+# start instead. Placeholders from old code and .env.example count as missing.
+PLACEHOLDER_SECRET_KEYS = {"", "your secret key", "<generate-a-random-string>"}
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
+if SECRET_KEY in PLACEHOLDER_SECRET_KEYS:
+    if not DEBUG:
+        raise ImproperlyConfigured(
+            "SECRET_KEY is missing or a placeholder. Set it to a long random "
+            "value (python -c \"import secrets; print(secrets.token_urlsafe(50))\")."
+        )
+    # Local development only: nothing real is signed with it.
+    SECRET_KEY = "insecure-local-development-key-not-for-production"
 
 ALLOWED_HOSTS = [
     "localhost",
